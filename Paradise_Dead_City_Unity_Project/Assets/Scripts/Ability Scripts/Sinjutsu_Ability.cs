@@ -113,4 +113,17 @@ public class Sinjutsu_Ability : Ability_Definition_SO
         }
         return Result;
     }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        var Targets = Find_Targets_In_Range(Model, Board);
+        if (Targets.Count == 0) return false;
+
+        // Pick a random Husk to swap with
+        Vector2Int Chosen = Targets[Random.Range(0, Targets.Count)];
+        Resolve_Swap(Model, Board, new List<Vector2Int> { Chosen });
+        return true;
+    }
 }

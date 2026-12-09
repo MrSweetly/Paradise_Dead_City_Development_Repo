@@ -109,4 +109,18 @@ public abstract class Ability_Definition_SO : ScriptableObject
     /// </summary>
     public virtual void On_Attack_Hit(Model_Standard_Behavior Attacker, Model_Standard_Behavior Defender, Battle_Board_Behavior Board)
     { }
+
+    // ============================================================
+    // AI
+    // ============================================================
+
+    /// <summary>
+    /// Called by the AI to activate an ability without using the UI targeting system.
+    /// Returns true if the ability was successfully used.
+    /// </summary>
+    public virtual bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        return false; // By default, the AI doesn't know how to use this ability.
+    }
+
 }

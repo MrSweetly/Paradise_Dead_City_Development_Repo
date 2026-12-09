@@ -41,7 +41,7 @@ public class Kinshiru_Ability : Ability_Definition_SO
     );
     }
 
-    private void Apply_Seal(Model_Standard_Behavior Model, Battle_Board_Behavior Board, List<Vector2Int> Chosen_Tiles)
+    protected void Apply_Seal(Model_Standard_Behavior Model, Battle_Board_Behavior Board, List<Vector2Int> Chosen_Tiles)
     {
         if (Chosen_Tiles.Count == 0) return;
 
@@ -81,5 +81,18 @@ public class Kinshiru_Ability : Ability_Definition_SO
             }
         }
         return Result;
+    }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        var targets = Find_Targets_In_Range(Model, Board);
+        if (targets.Count == 0) return false;
+
+        // Pick the closest enemy
+        Vector2Int bestTarget = targets[0];
+        Apply_Seal(Model, Board, new List<Vector2Int> { bestTarget });
+        return true;
     }
 }

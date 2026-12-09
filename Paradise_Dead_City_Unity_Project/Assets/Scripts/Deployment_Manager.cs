@@ -10,10 +10,6 @@ public class Deployment_Manager : MonoBehaviour
     [SerializeField] private Army_UI_Controller Army_UI;
     [SerializeField] private Initiative_UI_Controller Initiative_UI;
 
-    [Header("Smooth Motion")]
-    [Tooltip("Seconds for a discrete board move. Lower is snappier.")]
-    [SerializeField] private float Board_Move_Duration = 0.3f;
-
     [Header("Spawn Zones (Leave empty to auto-generate)")]
     [SerializeField] private List<Vector2Int> Player_1_Spawn_Zone = new List<Vector2Int>();
     [SerializeField] private List<Vector2Int> Player_2_Spawn_Zone = new List<Vector2Int>();
@@ -22,18 +18,16 @@ public class Deployment_Manager : MonoBehaviour
     [SerializeField] private int Placement_Reach_X = 3;
     [SerializeField] private int Placement_Reach_Y = 1;
 
+    [Header("Smooth Motion")]
+    [SerializeField] private float Board_Move_Duration = 1.0f;
+
     [Header("Materials / Prefabs")]
     [SerializeField] private GameObject Spawn_Tile_Prefab;
 
     private Army_Card_UI Active_Card;
 
-    // Track exactly where the spawn point was clicked
     private Vector2Int Player_1_Spawn_Pos = Battle_Board_Behavior.No_Tile;
     private Vector2Int Player_2_Spawn_Pos = Battle_Board_Behavior.No_Tile;
-
-    // ============================================================
-    // PHASE ENTRY POINTS
-    // ============================================================
 
     public void Begin_Player_1_Spawn()
     {
@@ -50,8 +44,6 @@ public class Deployment_Manager : MonoBehaviour
     public void Begin_Model_Placement(int Team, List<Model_Type> Units_To_Place)
     {
         if (Highlighter != null) Highlighter.Clear_Spawn_Zone();
-        var Tiles = Build_Placement_Tiles(Team);
-        Highlighter.Show_Model_Placement_Zone(Tiles);
         if (Army_UI != null) Army_UI.Setup_Deployment_Bar(Team, Units_To_Place);
     }
 
@@ -75,10 +67,6 @@ public class Deployment_Manager : MonoBehaviour
         }
     }
 
-    // ============================================================
-    // CARD INTERACTION
-    // ============================================================
-
     public void Select_Deployment_Card(Army_Card_UI Card)
     {
         Active_Card = Card;
@@ -97,21 +85,13 @@ public class Deployment_Manager : MonoBehaviour
 
     public void End_Deployment_Drag()
     {
-        // We intentionally leave this empty.
-        // Try_Place_At handles the cleanup when successful.
-        // If dropped in an invalid spot, this leaves the highlights and card active 
-        // so the player can just click a valid tile to place the unit.
+        // Intentionally left empty to keep highlights visible if dropped in an invalid spot
     }
-
-    // ============================================================
-    // PLACEMENT LOGIC
-    // ============================================================
 
     public bool Try_Place_At(Vector2Int Tile)
     {
         if (Highlighter == null || MatchFlow == null || Board == null) return false;
 
-        // 1. Handle Spawn Point Placement
         if (MatchFlow.Current_Phase == Game_State.Player_1_Place_Spawn || MatchFlow.Current_Phase == Game_State.Player_2_Place_Spawn)
         {
             if (Highlighter.Spawn_Tile_Highlights.Contains(Tile))
@@ -139,7 +119,6 @@ public class Deployment_Manager : MonoBehaviour
             return false;
         }
 
-        // 2. Handle Model Placement
         if ((MatchFlow.Current_Phase == Game_State.Player_1_Place_Models || MatchFlow.Current_Phase == Game_State.Player_2_Place_Models) && Active_Card != null)
         {
             if (!Highlighter.Model_Placement_Highlights.Contains(Tile)) return false;
@@ -156,14 +135,7 @@ public class Deployment_Manager : MonoBehaviour
             Model_Standard_Behavior Model = Instance.GetComponent<Model_Standard_Behavior>();
             if (Model == null) return false;
 
-            // --- INITIALIZE MODEL DATA ---
             Model.Team = MatchFlow.Active_Player;
-            Faction_Data_SO FactionData = MatchFlow.Active_Player == 1 ? MatchFlow.Player_1_Faction : MatchFlow.Player_2_Faction;
-            if (FactionData != null && FactionData.Team_Materials.Length > 0)
-            {
-                Model.Player_1_Mat = MatchFlow.Player_1_Faction.Team_Materials[0];
-                Model.Player_2_Mat = MatchFlow.Player_2_Faction.Team_Materials[0];
-            }
             Model.Stats = Stats;
             Model.Current_Health = Stats.Health;
             Model.Current_X = Tile.x;
@@ -171,7 +143,6 @@ public class Deployment_Manager : MonoBehaviour
             Model.Type = Type;
             Model.Set_Position(Board.Get_Unit_Stand_Position(Tile.x, Tile.y), true);
 
-            // 1. Initialize the Ability
             if (Model.Stats != null && Model.Stats.Ability_Data != null)
             {
                 Model.Ability = Model.Stats.Ability_Data;
@@ -179,34 +150,22 @@ public class Deployment_Manager : MonoBehaviour
                 Model.Ability.On_Equip(Model);
             }
 
-            // 2. Initialize the Status Registry
             Model.Set_Status_Registry(Board.Get_Status_Registry());
             Model.Configure_Motion(Board_Move_Duration, 15f, true);
 
             Board.Place_Model_At(Tile.x, Tile.y, Model);
             MatchFlow.Turn_Order_List.Add(Model);
-            if (MatchFlow.Turn_Order_List.Count == 1) MatchFlow.Current_Turn_Index = 0;
-            Model.Initiative_Roll = Random.Range(1, 7);
+            Model.Initiative_Roll = Random.Range(1, 21);
 
-            // 3. Remove the card from the UI
             if (Army_UI != null) Army_UI.Remove_Deployment_Card(Active_Card);
-
             Highlighter.Clear_Model_Placement_Zone();
             Active_Card = null;
 
-            // 4. Check if the player has placed all their models
             int totalRoster = Get_Roster_For_Team(MatchFlow.Active_Player).Count;
             int placedCount = Count_Placed_Models(MatchFlow.Active_Player);
 
-            if (placedCount >= totalRoster)
-            {
-                Advance_Phase();
-            }
-            else
-            {
-                // Re-show the placement zone for the next unit
-                Highlighter.Show_Model_Placement_Zone(Build_Placement_Tiles(MatchFlow.Active_Player));
-            }
+            if (placedCount >= totalRoster) Advance_Phase();
+            else Highlighter.Show_Model_Placement_Zone(Build_Placement_Tiles(MatchFlow.Active_Player));
 
             return true;
         }
@@ -214,31 +173,36 @@ public class Deployment_Manager : MonoBehaviour
         return false;
     }
 
-    private void Advance_Phase()
+    public void Advance_Phase()
     {
         if (MatchFlow.Current_Phase == Game_State.Player_1_Place_Models)
         {
             MatchFlow.Current_Phase = Game_State.Player_2_Place_Spawn;
             MatchFlow.Set_Active_Player(2);
+
             Begin_Player_2_Spawn();
+
+            var aiDeploy = FindAnyObjectByType<AI_Deployment_Controller>();
+            if (aiDeploy != null) aiDeploy.Begin_AI_Deployment(this);
         }
         else if (MatchFlow.Current_Phase == Game_State.Player_2_Place_Models)
         {
-            // 1. Roll D20 and sort the Turn_Order_List
             Roll_Initiative();
 
             MatchFlow.Current_Phase = Game_State.Gameplay;
             MatchFlow.Current_Turn_Index = 0;
 
-            MatchFlow.Set_Active_Player(MatchFlow.Active_Model.Team);
+            // Set active player to 1 just for the UI initialization
+            MatchFlow.Set_Active_Player(1);
 
             if (Highlighter != null) Highlighter.Clear_Model_Placement_Zone();
 
-            // Setup the UI for the winner
-            if (Army_UI != null) Army_UI.Setup_Army_Bar(MatchFlow.Active_Model.Team);
+            // FIX: Force setup Player 1's army bar
+            if (Army_UI != null) Army_UI.Setup_Army_Bar(1);
             if (Initiative_UI != null) Initiative_UI.Setup_Initiative_Bar();
 
-            // Start the turn
+            // This will call Start_Active_Model_Turn, which fires OnTurnStarted 
+            // and handles hiding the Army Bar if the AI won the initiative roll.
             MatchFlow.Start_Active_Model_Turn();
         }
     }
@@ -247,51 +211,19 @@ public class Deployment_Manager : MonoBehaviour
     {
         if (MatchFlow == null || MatchFlow.Turn_Order_List.Count == 0) return;
 
-        // 1. Roll a D20 for everyone
-        foreach (var unit in MatchFlow.Turn_Order_List)
-        {
-            unit.Initiative_Roll = Random.Range(1, 21); // D20
-        }
+        foreach (var unit in MatchFlow.Turn_Order_List) unit.Initiative_Roll = Random.Range(1, 21);
 
-        // 2. Sort by highest roll first. 
-        // (Using a custom comparison to handle tie-breakers properly)
         MatchFlow.Turn_Order_List.Sort((unitA, unitB) =>
         {
-            if (unitA.Initiative_Roll != unitB.Initiative_Roll)
-            {
-                return unitB.Initiative_Roll.CompareTo(unitA.Initiative_Roll); // Higher goes first
-            }
+            if (unitA.Initiative_Roll != unitB.Initiative_Roll) return unitB.Initiative_Roll.CompareTo(unitA.Initiative_Roll);
 
-            // --- TIE BREAKER ---
-            // If they rolled the same, roll again until the tie is broken
-            int rollA = 0;
-            int rollB = 0;
-            while (rollA == rollB)
-            {
-                rollA = Random.Range(1, 21);
-                rollB = Random.Range(1, 21);
-            }
-
-            Debug.Log($"[Initiative Tie Breaker] {unitA.Stats.Model_Name} rolled {rollA} vs {unitB.Stats.Model_Name} rolled {rollB}.");
-
-            if (rollA > rollB)
-            {
-                // If A wins the tie, A goes first. 
-                // (To force the loser right after, we would need more complex sorting logic, 
-                // but for now, this ensures A goes before B).
-                return -1;
-            }
-            else
-            {
-                return 1;
-            }
+            int rollA = 0; int rollB = 0;
+            while (rollA == rollB) { rollA = Random.Range(1, 21); rollB = Random.Range(1, 21); }
+            return rollA > rollB ? -1 : 1;
         });
 
         Debug.Log("=== INITIATIVE ORDER ===");
-        foreach (var unit in MatchFlow.Turn_Order_List)
-        {
-            Debug.Log($"{unit.Stats.Model_Name} (Roll: {unit.Initiative_Roll})");
-        }
+        foreach (var unit in MatchFlow.Turn_Order_List) Debug.Log($"{unit.Stats.Model_Name} (Roll: {unit.Initiative_Roll})");
     }
 
     private int Count_Placed_Models(int Team)
@@ -303,20 +235,19 @@ public class Deployment_Manager : MonoBehaviour
         return count;
     }
 
-    private List<Model_Type> Get_Roster_For_Team(int Team)
+    public List<Model_Type> Get_Roster_For_Team(int Team)
     {
         List<Model_Type> Units = new List<Model_Type>();
         Faction_Data_SO Faction = Team == 1 ? MatchFlow.Player_1_Faction : MatchFlow.Player_2_Faction;
         if (Faction != null && Faction.Army_Composition != null)
         {
             foreach (var Entry in Faction.Army_Composition.Army_Roster)
-                for (int i = 0; i < Entry.Count; i++)
-                    Units.Add(Entry.Type);
+                for (int i = 0; i < Entry.Count; i++) Units.Add(Entry.Type);
         }
         return Units;
     }
 
-    private List<Vector2Int> Build_Placement_Tiles(int Team)
+    public List<Vector2Int> Build_Placement_Tiles(int Team)
     {
         List<Vector2Int> Result = new List<Vector2Int>();
         if (Board == null) return Result;
@@ -330,20 +261,53 @@ public class Deployment_Manager : MonoBehaviour
             for (int Y = 0; Y < Board.Get_Tile_Count_Y(); Y++)
             {
                 Vector2Int Pos = new Vector2Int(X, Y);
-
                 if (!Allowed_Zone.Contains(Pos)) continue;
                 if (!Board.Is_Tile_Passable(X, Y) || Board.Get_Model_At(X, Y) != null) continue;
 
                 int dx = Mathf.Abs(X - Spawn.x);
                 int dy = Mathf.Abs(Y - Spawn.y);
 
-                if (dx <= Placement_Reach_X && dy <= Placement_Reach_Y)
-                {
-                    Result.Add(Pos);
-                }
+                if (dx <= Placement_Reach_X && dy <= Placement_Reach_Y) Result.Add(Pos);
             }
-        Debug.Log($"[Deployment] Built {Result.Count} placement tiles for Team {Team} around spawn {Spawn}.");
 
         return Result;
+    }
+
+    public void AI_Place_Unit_At(Model_Type type, Vector2Int tile)
+    {
+        if (MatchFlow.Current_Phase != Game_State.Player_2_Place_Models) return;
+
+        Faction_Data_SO Faction = MatchFlow.Player_2_Faction;
+        if (Faction == null) return;
+
+        GameObject Prefab = Faction.Get_Prefab_By_Type(type);
+        Model_Stats_SO Stats = Faction.Get_Stats_By_Type(type);
+        if (Prefab == null || Stats == null) return;
+
+        GameObject Instance = Instantiate(Prefab, Board.Get_Unit_Stand_Position(tile.x, tile.y), Quaternion.identity);
+        Model_Standard_Behavior Model = Instance.GetComponent<Model_Standard_Behavior>();
+        if (Model == null) return;
+
+        Model.Team = 2;
+        Model.Stats = Stats;
+        Model.Current_Health = Stats.Health;
+        Model.Current_X = tile.x;
+        Model.Current_Y = tile.y;
+        Model.Type = type;
+        Model.Set_Position(Board.Get_Unit_Stand_Position(tile.x, tile.y), true);
+
+        if (Model.Stats != null && Model.Stats.Ability_Data != null)
+        {
+            Model.Ability = Model.Stats.Ability_Data;
+            Model.Ability_Recharge_Remaining = 0;
+            Model.Ability.On_Equip(Model);
+        }
+
+        Model.Set_Status_Registry(Board.Get_Status_Registry());
+        Model.Configure_Motion(Board_Move_Duration, 15f, true);
+
+        Board.Place_Model_At(tile.x, tile.y, Model);
+        MatchFlow.Turn_Order_List.Add(Model);
+        Model.Initiative_Roll = Random.Range(1, 21);
     }
 }

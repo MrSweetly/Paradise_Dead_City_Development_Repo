@@ -305,31 +305,39 @@ public class Combat_Manager : MonoBehaviour
 
         int Attack_Damage = Attacker.Stats.Attack_Damage;
 
-        // --- NEW: Crypt Blade Choice ---
+        // --- Crypt Blade Choice ---
         if (Attacker.Ability is Crypt_Blade_Ability && CryptBladeUI != null)
         {
-            bool? useCryptBlade = null;
-
-            // Pause combat and wait for the player to choose
-            CryptBladeUI.Show_Prompt(Attacker, Defender, (choice) => useCryptBlade = choice);
-            yield return new WaitUntil(() => useCryptBlade.HasValue);
-
-            if (useCryptBlade.Value)
+            if (Attacker.Team == 2) // AI automatically chooses to roll
             {
                 int Crypt_Roll = Roll_D6();
                 if (Crypt_Roll == 1) Attack_Damage = 0;
                 else if (Crypt_Roll <= 3) Attack_Damage = 1;
                 else if (Crypt_Roll <= 5) Attack_Damage = 3;
                 else Attack_Damage = 6;
-
-                Debug.Log($"<color=purple>[Crypt Blade]</color> {Attacker.Stats.Model_Name} rolls a {Crypt_Roll}! Attack damage replaced with {Attack_Damage}.");
+                Debug.Log($"<color=purple>[Crypt Blade]</color> AI {Attacker.Stats.Model_Name} rolls a {Crypt_Roll}! Attack damage replaced with {Attack_Damage}.");
             }
             else
             {
-                Debug.Log($"<color=purple>[Crypt Blade]</color> {Attacker.Stats.Model_Name} chose Normal Damage ({Attack_Damage}).");
+                bool? useCryptBlade = null;
+                CryptBladeUI.Show_Prompt(Attacker, Defender, (choice) => useCryptBlade = choice);
+                yield return new WaitUntil(() => useCryptBlade.HasValue);
+
+                if (useCryptBlade.Value)
+                {
+                    int Crypt_Roll = Roll_D6();
+                    if (Crypt_Roll == 1) Attack_Damage = 0;
+                    else if (Crypt_Roll <= 3) Attack_Damage = 1;
+                    else if (Crypt_Roll <= 5) Attack_Damage = 3;
+                    else Attack_Damage = 6;
+                    Debug.Log($"<color=purple>[Crypt Blade]</color> {Attacker.Stats.Model_Name} rolls a {Crypt_Roll}! Attack damage replaced with {Attack_Damage}.");
+                }
+                else
+                {
+                    Debug.Log($"<color=purple>[Crypt Blade]</color> {Attacker.Stats.Model_Name} chose Normal Damage ({Attack_Damage}).");
+                }
             }
         }
-        // --------------------------------
 
         if (Attacker.Ability != null)
             Attacker.Ability.On_Attack_Hit(Attacker, Defender, Battle_Board);
@@ -551,5 +559,32 @@ public class Combat_Manager : MonoBehaviour
         Clear_Attack_Highlights();
         Is_Selecting_Target = false;
         Attacking_Model = null;
+    }
+
+    // ============================================================
+    // AI
+    // ============================================================
+    public void AI_Attempt_Attack(Model_Standard_Behavior Attacker, Model_Standard_Behavior Defender)
+    {
+        Attacking_Model = Attacker;
+        Is_Selecting_Target = true;
+
+        Clear_Attack_Highlights();
+        Vector2Int targetTile = new Vector2Int(Defender.Current_X, Defender.Current_Y);
+        Mark_Valid_Target(targetTile);
+        Mark_Attack_Range(targetTile);
+
+        StartCoroutine(Delayed_AI_Attack(Attacker, Defender));
+    }
+
+    private IEnumerator Delayed_AI_Attack(Model_Standard_Behavior Attacker, Model_Standard_Behavior Defender)
+    {
+        yield return new WaitForSeconds(1.0f);
+
+        Clear_Attack_Highlights();
+        Is_Selecting_Target = false;
+        Attacking_Model = null;
+
+        StartCoroutine(Execute_Attack(Attacker, Defender));
     }
 }

@@ -24,26 +24,43 @@ public class Army_UI_Controller : MonoBehaviour
 
     private void Handle_Turn_Started(Model_Standard_Behavior model)
     {
-        // Only rebuild the army bar if we are actually in the gameplay phase
-        if (MatchFlow != null && MatchFlow.Current_Phase == Game_State.Gameplay)
+        if (model.Team == 1)
         {
-            Setup_Army_Bar(model.Team);
+            Debug.Log($"[Army UI] Player 1 turn started. Building Player 1's Army Bar.");
+            Setup_Army_Bar(1);
+            if (Army_Container != null) Army_Container.gameObject.SetActive(true);
+        }
+        else
+        {
+            Debug.Log($"[Army UI] Player 2 (AI) turn started. Hiding Army Bar.");
+            Clear_Bar();
+            if (Army_Container != null) Army_Container.gameObject.SetActive(false);
         }
     }
 
     public void Setup_Army_Bar(int activeTeam)
     {
+        // --- GUARD: Do not build the bar for the AI ---
+        if (activeTeam == 2)
+        {
+            Debug.Log("[Army UI] Blocked attempt to build Army Bar for Team 2.");
+            return;
+        }
+        // ----------------------------------------------
+
         if (Board == null || MatchFlow == null || Army_Container == null || Army_Card_Prefab == null) return;
 
+        Debug.Log("[Army UI] Rebuilding Player 1's Army Bar (Gameplay).");
         Clear_Bar();
-        Faction_Data_SO Active_Faction = activeTeam == 1 ? MatchFlow.Player_1_Faction : MatchFlow.Player_2_Faction;
+
+        Faction_Data_SO Active_Faction = MatchFlow.Player_1_Faction;
         List<Model_Standard_Behavior> Player_Models = new List<Model_Standard_Behavior>();
 
         for (int X = 0; X < Board.Get_Tile_Count_X(); X++)
             for (int Y = 0; Y < Board.Get_Tile_Count_Y(); Y++)
             {
                 var M = Board.Get_Model_At(X, Y);
-                if (M != null && M.gameObject.activeSelf && M.Team == activeTeam)
+                if (M != null && M.gameObject.activeSelf && M.Team == 1)
                     Player_Models.Add(M);
             }
 
@@ -66,10 +83,23 @@ public class Army_UI_Controller : MonoBehaviour
 
     public void Setup_Deployment_Bar(int activeTeam, List<Model_Type> UnitsToPlace)
     {
+        // --- GUARD: Do not build the deployment bar for the AI ---
+        if (activeTeam == 2)
+        {
+            Debug.Log("[Army UI] AI Deployment started. Hiding Army Bar completely (AI doesn't need UI).");
+            Clear_Bar();
+            if (Army_Container != null) Army_Container.gameObject.SetActive(false);
+            return;
+        }
+        // ----------------------------------------------------------
+
         if (Board == null || MatchFlow == null || Army_Container == null || Army_Card_Prefab == null) return;
 
+        Debug.Log("[Army UI] Rebuilding Player 1's Army Bar (Deployment).");
         Clear_Bar();
-        Faction_Data_SO Active_Faction = activeTeam == 1 ? MatchFlow.Player_1_Faction : MatchFlow.Player_2_Faction;
+        if (Army_Container != null) Army_Container.gameObject.SetActive(true);
+
+        Faction_Data_SO Active_Faction = MatchFlow.Player_1_Faction;
 
         foreach (var Type in UnitsToPlace)
         {
@@ -94,17 +124,11 @@ public class Army_UI_Controller : MonoBehaviour
             Card.Set_Deployment_Highlight(Card == selectedCard);
     }
 
-    public void Remove_Deployment_Card(Army_Card_UI Card)
-    {
-        if (Spawned_Cards.Contains(Card))
-        {
-            Spawned_Cards.Remove(Card);
-            Destroy(Card.gameObject);
-        }
-    }
-
     private void Clear_Bar()
     {
+        if (Spawned_Cards.Count > 0)
+            Debug.Log($"[Army UI] Destroying {Spawned_Cards.Count} cards from the Army Bar.");
+
         foreach (Transform child in Army_Container)
             Destroy(child.gameObject);
         Spawned_Cards.Clear();
@@ -127,5 +151,15 @@ public class Army_UI_Controller : MonoBehaviour
 
         foreach (var Card in Spawned_Cards)
             Card.Update_Selected_State(Card.Get_Linked_Model() == focusModel);
+    }
+
+    public void Remove_Deployment_Card(Army_Card_UI Card)
+    {
+        if (Spawned_Cards.Contains(Card))
+        {
+            Debug.Log($"[Army UI] Removing placed card from UI.");
+            Spawned_Cards.Remove(Card);
+            Destroy(Card.gameObject);
+        }
     }
 }

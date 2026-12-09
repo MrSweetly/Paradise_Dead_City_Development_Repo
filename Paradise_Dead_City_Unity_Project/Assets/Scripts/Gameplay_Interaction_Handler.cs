@@ -67,7 +67,24 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
 
     private void Handle_Turn_Started(Model_Standard_Behavior model)
     {
-        Select_Model_Public(model);
+        if (model.Team == 1)
+        {
+            Select_Model_Public(model);
+        }
+        else
+        {
+            // AI turn starts: Clear everything
+            Deselect_All();
+            if (Highlighter != null)
+            {
+                Highlighter.Clear_Movement_Range_Highlights();
+                Highlighter.Clear_Path_Highlights();
+            }
+            if (AbilityTargeting != null && AbilityTargeting.Is_Currently_Targeting())
+            {
+                AbilityTargeting.Cancel();
+            }
+        }
     }
 
     private void Handle_Turn_Ended()
@@ -77,6 +94,9 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
 
     private void Update()
     {
+        // Block input entirely during AI turn
+        if (MatchFlow.Active_Model != null && MatchFlow.Active_Model.Team == 2) return;
+
         if (MatchFlow.Current_Phase != Game_State.Gameplay &&
             MatchFlow.Current_Phase != Game_State.Player_1_Place_Spawn &&
             MatchFlow.Current_Phase != Game_State.Player_2_Place_Spawn &&
@@ -94,17 +114,16 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
             if (hitBoard && !overUI)
             {
                 Vector2Int tilePos = Board.Convert_World_To_Tile_Position(hitInfo.point);
-                Handle_Drop(tilePos); // Tries to move. If invalid, it snaps back.
+                Handle_Drop(tilePos);
             }
             else
             {
-                // Dropped over UI or off the board: Force snap back
                 DraggedModel.Set_Position(Board.Get_Unit_Stand_Position(DraggedModel.Current_X, DraggedModel.Current_Y), false);
                 DraggedModel = null;
                 AllPaths.Clear();
                 if (Highlighter != null) Highlighter.Clear_Path_Highlights();
             }
-            return; // Skip normal processing this frame
+            return;
         }
 
         if (Physics.Raycast(ray, out RaycastHit boardHit, Raycast_Max_Distance, ClickableLayers))
@@ -123,8 +142,7 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
             if (ClickAction.WasPressedThisFrame())
             {
                 var deployment = Board.Get_Deployment_Manager();
-                if (deployment != null)
-                    deployment.Try_Place_At(tilePos);
+                if (deployment != null) deployment.Try_Place_At(tilePos);
             }
             return;
         }
@@ -191,10 +209,7 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
         SelectedModel = model;
 
         bool showCard = true;
-        if (model != null && model.Is_Mid_Sprint())
-        {
-            showCard = false;
-        }
+        if (model != null && model.Is_Mid_Sprint()) showCard = false;
 
         if (CardUI != null)
         {
@@ -205,8 +220,6 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
                 {
                     faction = model.Team == 1 ? MatchFlow.Player_1_Faction : MatchFlow.Player_2_Faction;
                 }
-
-                // This will trigger the animation if the card is currently open for a different model
                 CardUI.Show_Model_Info(model, faction);
             }
             else
@@ -363,7 +376,6 @@ public class Gameplay_Interaction_Handler : MonoBehaviour
         }
         else
         {
-            // This snaps the unit back to its current exact tile if the move was invalid
             DraggedModel.Set_Position(Board.Get_Unit_Stand_Position(DraggedModel.Current_X, DraggedModel.Current_Y), false);
         }
 

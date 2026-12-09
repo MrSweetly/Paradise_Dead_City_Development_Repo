@@ -2461,6 +2461,69 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 730921491}
   m_CullTransparentMesh: 1
+--- !u!1 &750385466
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 750385468}
+  - component: {fileID: 750385467}
+  - component: {fileID: 750385469}
+  m_Layer: 0
+  m_Name: AI_Brain
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &750385467
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 750385466}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54af2948bd8ea32468d2f1e99f311f45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AI_Controller
+  MatchFlow: {fileID: 1602406731}
+  Board: {fileID: 267038573}
+  MovementEngine: {fileID: 1315274985}
+  CombatManager: {fileID: 1380488649}
+  Highlighter: {fileID: 1315274983}
+  Current_Difficulty: 1
+--- !u!4 &750385468
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 750385466}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 52.74045, y: 650.4444, z: -6.2583}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &750385469
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 750385466}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3272692378838045bbd6f10de2d8ce7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AI_Deployment_Controller
 --- !u!1 &768589153
 GameObject:
   m_ObjectHideFlags: 0
@@ -5295,6 +5358,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Match_Flow_Manager
   Board: {fileID: 267038573}
+  Match_Config: {fileID: 11400000, guid: 4540e5296a60d1a42b91e4ce617f96fc, type: 2}
   Player_1_Faction_Ref: {fileID: 11400000, guid: a4a2d948182e5f8478f31cea887187b6, type: 2}
   Player_2_Faction_Ref: {fileID: 11400000, guid: eb6197eb03ddf9c4ea7112ca599d24b8, type: 2}
   Turn_Time_Limit: 30
@@ -6361,3 +6425,4 @@ SceneRoots:
   - {fileID: 1380488650}
   - {fileID: 1602406732}
   - {fileID: 348211235}
+  - {fileID: 750385468}

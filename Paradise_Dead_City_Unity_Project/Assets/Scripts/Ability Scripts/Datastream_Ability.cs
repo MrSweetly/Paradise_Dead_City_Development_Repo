@@ -119,4 +119,29 @@ public class Datastream_Ability : Ability_Definition_SO
 
         Debug.LogError($"[Datastream] {Model.Stats.Model_Name} was completely boxed in and could not be ejected!");
     }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        // If AI is already in Datastream, turn it off if they are safe
+        if (Model.Has_Status(Status_Type.Datastream))
+        {
+            Model.Remove_Status(Status_Type.Datastream);
+            Model.Ability_Recharge_Remaining = Mathf.Max(Recharge_Turns, 1);
+            Model.Has_Attacked_This_Turn = true;
+            Model.Has_Ended_Turn = true;
+            Model.Apply_Vulnerability();
+            return true;
+        }
+
+        // Only turn it on if health is below 50%
+        if (Model.Current_Health <= Model.Stats.Health / 2)
+        {
+            Model.Add_Status(Status_Type.Datastream, Max_Duration_Turns);
+            return true;
+        }
+
+        return false;
+    }
 }

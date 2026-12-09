@@ -36,8 +36,7 @@ public class Souljack_Ability : Ability_Definition_SO
             null);
     }
 
-    private void Resolve_Jack(Model_Standard_Behavior Lich, Battle_Board_Behavior Board,
-                          List<Vector2Int> Chosen_Tiles)
+    protected void Resolve_Jack(Model_Standard_Behavior Lich, Battle_Board_Behavior Board, List<Vector2Int> Chosen_Tiles)
     {
         if (Chosen_Tiles == null || Chosen_Tiles.Count == 0) return;
 
@@ -131,5 +130,20 @@ public class Souljack_Ability : Ability_Definition_SO
                 if (Dist > 0 && Dist <= Jack_Range) Result.Add(new Vector2Int(X, Y));
             }
         return Result;
+    }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        var targets = Find_Targets_In_Range(Model, Board);
+        if (targets.Count == 0) return false;
+
+        // Pick the closest enemy (or lowest health)
+        Vector2Int bestTarget = targets[0];
+
+        // Directly call the resolution logic
+        Resolve_Jack(Model, Board, new List<Vector2Int> { bestTarget });
+        return true;
     }
 }

@@ -156,4 +156,46 @@ public class Cloud_Dance_Ability : Ability_Definition_SO
         if (Mathf.Abs(dx) >= Mathf.Abs(dy)) return new Vector2Int(dx > 0 ? 1 : -1, 0);
         return new Vector2Int(0, dy > 0 ? 1 : -1);
     }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        Vector2Int bestTile = new Vector2Int(-1, -1);
+        int maxEnemiesHit = 0;
+
+        for (int x = 0; x < Board.Get_Tile_Count_X(); x++)
+        {
+            for (int y = 0; y < Board.Get_Tile_Count_Y(); y++)
+            {
+                Vector2Int pos = new Vector2Int(x, y);
+                int dist = Mathf.Abs(x - Model.Current_X) + Mathf.Abs(y - Model.Current_Y);
+                if (dist == 0 || dist > Jump_Range) continue;
+                if (!Is_Valid_Destination(Board, pos, Model.Team)) continue;
+
+                // Count enemies adjacent to this tile
+                int enemies = 0;
+                foreach (var dir in Card_Dirs)
+                {
+                    var neighbor = pos + dir;
+                    if (neighbor.x < 0 || neighbor.x >= Board.Get_Tile_Count_X() || neighbor.y < 0 || neighbor.y >= Board.Get_Tile_Count_Y()) continue;
+                    var m = Board.Get_Model_At(neighbor.x, neighbor.y);
+                    if (m != null && m.Team != Model.Team) enemies++;
+                }
+
+                if (enemies > maxEnemiesHit)
+                {
+                    maxEnemiesHit = enemies;
+                    bestTile = pos;
+                }
+            }
+        }
+
+        if (bestTile.x != -1)
+        {
+            Resolve(Model, Board, bestTile);
+            return true;
+        }
+        return false;
+    }
 }

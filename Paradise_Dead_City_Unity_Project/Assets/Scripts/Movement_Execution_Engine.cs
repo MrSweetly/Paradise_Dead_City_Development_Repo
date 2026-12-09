@@ -13,10 +13,6 @@ public class Movement_Execution_Engine : MonoBehaviour
     [Tooltip("Damage dealt when a shoved unit hits a wall or another model.")]
     [SerializeField] private int Default_Impact_Damage = 1;
 
-    // ============================================================
-    // SPRINT
-    // ============================================================
-
     public bool Begin_Sprint(Model_Standard_Behavior model)
     {
         if (model == null || model.Stats == null) return false;
@@ -27,24 +23,18 @@ public class Movement_Execution_Engine : MonoBehaviour
         if (model.Has_Status(Status_Type.Duty_Bound)) return false;
 
         model.Movement_Before_Sprint = model.Movement_Remaining_This_Turn;
-
-        int Sprint_Total = Mathf.Min(
-            model.Movement_Before_Sprint + model.Stats.Sprint_Bonus,
-            model.Stats.Get_Sprint_Range());
+        int Sprint_Total = Mathf.Min(model.Movement_Before_Sprint + model.Stats.Sprint_Bonus, model.Stats.Get_Sprint_Range());
 
         model.Movement_Remaining_This_Turn = Sprint_Total;
         model.Is_Sprinting_This_Turn = true;
         model.Has_Moved_Since_Sprint = false;
-
         model.Has_Used_Sprint_Bonus = false;
-
         return true;
     }
 
     public bool Cancel_Sprint(Model_Standard_Behavior model)
     {
         if (model == null || !model.Is_Sprinting_This_Turn) return false;
-
         if (model.Has_Used_Sprint_Bonus) return false;
 
         int Sprint_Total = Mathf.Min(model.Movement_Before_Sprint + model.Stats.Sprint_Bonus, model.Stats.Get_Sprint_Range());
@@ -54,20 +44,12 @@ public class Movement_Execution_Engine : MonoBehaviour
         model.Is_Sprinting_This_Turn = false;
         model.Has_Used_Sprint_Bonus = false;
 
-        if (!model.Has_Moved_Since_Sprint)
-        {
-            model.Has_Moved_This_Turn = false;
-        }
+        if (!model.Has_Moved_Since_Sprint) model.Has_Moved_This_Turn = false;
 
-        Debug.Log($"[Cancel Sprint] Successfully reverted {model.Stats.Model_Name}. Movement restored to {model.Movement_Remaining_This_Turn}.");
         return true;
     }
 
-    // ============================================================
-    // MOVE
-    // ============================================================
-
-    public bool Try_Move_Model(Model_Standard_Behavior model, int x, int y, IReadOnlyList<Vector2Int> Chosen_Path = null)
+    public bool Try_Move_Model(Model_Standard_Behavior model, int x, int y, IReadOnlyList<Vector2Int> Chosen_Path = null, bool is_AI = false)
     {
         if (model == null) return false;
 
@@ -76,14 +58,8 @@ public class Movement_Execution_Engine : MonoBehaviour
             model.Remove_Status(Status_Type.Kinshiru);
             model.Apply_Vulnerability();
             bool Survived = model.Take_Damage(1);
-
-            var CardUI = FindAnyObjectByType<Card_UI_Controller>();
-            if (CardUI != null && CardUI.Get_Displayed_Model() == model)
-            {
-                CardUI.Silent_Refresh_Card(model);
-            }
-
             if (!Survived) CombatManager?.Kill_Model(model);
+            if (is_AI) Debug.Log("[Move Fail] AI is Kinshiru.");
             return false;
         }
 
@@ -100,7 +76,6 @@ public class Movement_Execution_Engine : MonoBehaviour
 
             if (pathfinder != null)
             {
-                // --- FIX: Pass model.Team here as well ---
                 Vector2Int mazeTarget = pathfinder.Get_Closest_Adjacent_Tile(Prev_Pos, minoPos, model.Team);
                 var distanceMap = pathfinder.Get_Distance_Map_To_Target(mazeTarget, model.Team);
 
@@ -109,7 +84,7 @@ public class Movement_Execution_Engine : MonoBehaviour
 
                 if (newDist >= currentDist)
                 {
-                    Debug.Log("[Logic Maze] Movement blocked: You must move strictly closer to the Minotaur.");
+                    if (is_AI) Debug.Log("[Move Fail] AI Logic Maze restriction.");
                     return false;
                 }
             }
@@ -119,26 +94,80 @@ public class Movement_Execution_Engine : MonoBehaviour
         {
             Board_Modifiers Dest_Type = Board.Get_Tile_Type_At(x, y);
             if (Dest_Type == Board_Modifiers.Wall || Dest_Type == Board_Modifiers.Cover)
+            {
+                if (is_AI) Debug.Log("[Move Fail] AI trying to Datastream through a wall.");
                 return false;
+            }
         }
 
         Model_Standard_Behavior Target_Occupant = Board.Get_Model_At(x, y);
         if (Target_Occupant != null && Target_Occupant.Team != model.Team)
         {
-            if (!model.Is_Sprinting_This_Turn || model.Stats == null ||
-                !model.Stats.Can_Shove || model.Stats.Shove_Distance <= 0) return false;
-            if (!Highlighter.Is_Tile_A_Shove_Target(Target_Pos)) return false;
+            if (!model.Is_Sprinting_This_Turn || model.Stats == null || !model.Stats.Can_Shove || model.Stats.Shove_Distance <= 0)
+            {
+                if (is_AI) Debug.Log("[Move Fail] AI trying to move onto enemy without shove.");
+                return false;
+            }
+            if (!Highlighter.Is_Tile_A_Shove_Target(Target_Pos))
+            {
+                if (is_AI) Debug.Log("[Move Fail] AI target tile not a valid shove target.");
+                return false;
+            }
             return Try_Shove_Model(model, Target_Occupant, Chosen_Path, Target_Pos);
         }
 
-        if (model.Has_Ended_Turn) return false;
-        if (model.Has_Status(Status_Type.Duty_Bound)) return false;
-        if (model.Movement_Remaining_This_Turn <= 0) return false;
-        if (Board.Get_Model_At(x, y) != null) return false;
-        if (!Highlighter.Is_Tile_In_Movement_Range(Target_Pos)) return false;
+        if (model.Has_Ended_Turn)
+        {
+            if (is_AI) Debug.Log("[Move Fail] AI has ended turn.");
+            return false;
+        }
+        if (model.Has_Status(Status_Type.Duty_Bound))
+        {
+            if (is_AI) Debug.Log("[Move Fail] AI is Duty Bound.");
+            return false;
+        }
+        if (model.Movement_Remaining_This_Turn <= 0)
+        {
+            if (is_AI) Debug.Log("[Move Fail] AI has 0 movement remaining.");
+            return false;
+        }
+
+        // --- FIX: Check for occupancy, but let AI slide to a nearby tile ---
+        if (Board.Get_Model_At(x, y) != null)
+        {
+            if (is_AI && Chosen_Path != null && Chosen_Path.Count > 1)
+            {
+                for (int i = Chosen_Path.Count - 2; i >= 0; i--)
+                {
+                    Vector2Int safePos = Chosen_Path[i];
+                    if (Board.Get_Model_At(safePos.x, safePos.y) == null)
+                    {
+                        x = safePos.x; y = safePos.y;
+                        Target_Pos = safePos;
+                        break;
+                    }
+                }
+            }
+
+            if (Board.Get_Model_At(x, y) != null)
+            {
+                if (is_AI) Debug.Log($"[Move Fail] AI destination ({x}, {y}) is occupied by a friendly unit.");
+                return false;
+            }
+        }
+
+        if (!is_AI && !Highlighter.Is_Tile_In_Movement_Range(Target_Pos))
+        {
+            Debug.Log("[Move Fail] Player target tile not in movement range.");
+            return false;
+        }
 
         int Move_Cost = Compute_Move_Cost(Prev_Pos, Target_Pos, Chosen_Path);
-        if (Move_Cost > model.Movement_Remaining_This_Turn) return false;
+        if (Move_Cost > model.Movement_Remaining_This_Turn)
+        {
+            if (is_AI) Debug.Log($"[Move Fail] AI path costs {Move_Cost}, but only has {model.Movement_Remaining_This_Turn}.");
+            return false;
+        }
 
         model.Movement_Remaining_This_Turn -= Move_Cost;
         model.Has_Moved_Since_Sprint = true;
@@ -154,15 +183,9 @@ public class Movement_Execution_Engine : MonoBehaviour
 
     private static int Compute_Move_Cost(Vector2Int From, Vector2Int To, IReadOnlyList<Vector2Int> Chosen_Path)
     {
-        if (Chosen_Path != null && Chosen_Path.Count >= 2)
-            return Chosen_Path.Count - 1;
-
+        if (Chosen_Path != null && Chosen_Path.Count >= 2) return Chosen_Path.Count - 1;
         return Mathf.Abs(To.x - From.x) + Mathf.Abs(To.y - From.y);
     }
-
-    // ============================================================
-    // SHOVE
-    // ============================================================
 
     public bool Try_Shove_Model(Model_Standard_Behavior Sprinter, Model_Standard_Behavior Defender, IReadOnlyList<Vector2Int> Approach_Path, Vector2Int Defender_Pos)
     {
@@ -184,14 +207,12 @@ public class Movement_Execution_Engine : MonoBehaviour
 
             if (Spent_Since_Sprint + Move_Cost > Sprinter.Movement_Before_Sprint)
             {
-                // They just crossed the threshold into the bonus!
                 Sprinter.Has_Used_Sprint_Bonus = true;
                 Sprinter.Apply_Vulnerability();
             }
         }
 
-        if (Stop_Pos != Sprinter_Start && Board.Get_Model_At(Stop_Pos.x, Stop_Pos.y) != null)
-            return false;
+        if (Stop_Pos != Sprinter_Start && Board.Get_Model_At(Stop_Pos.x, Stop_Pos.y) != null) return false;
 
         int Shove_Dist = Sprinter.Stats.Shove_Distance;
         List<Vector2Int> Push_Path = new List<Vector2Int>();
@@ -200,8 +221,7 @@ public class Movement_Execution_Engine : MonoBehaviour
         for (int Step = 1; Step <= Shove_Dist; Step++)
         {
             Vector2Int Dest = Defender_Pos + Direction * Step;
-            if (!Board.Is_Tile_Passable(Dest.x, Dest.y) ||
-                Board.Get_Model_At(Dest.x, Dest.y) != null)
+            if (!Board.Is_Tile_Passable(Dest.x, Dest.y) || Board.Get_Model_At(Dest.x, Dest.y) != null)
             {
                 Blocked = true;
                 break;
@@ -222,12 +242,8 @@ public class Movement_Execution_Engine : MonoBehaviour
         Sprinter.Has_Attacked_This_Turn = true;
         Sprinter.Apply_Vulnerability();
 
-        // If a CardUI is open for the Sprinter, refresh it so the red icon appears instantly
-        var Interaction = FindAnyObjectByType<Gameplay_Interaction_Handler>();
-        if (Interaction != null)
-        {
-            Interaction.Select_Model_Public(Sprinter);
-        }
+        var CardUI = FindAnyObjectByType<Card_UI_Controller>();
+        if (CardUI != null) CardUI.Refresh_Card_For_Model(Sprinter);
 
         Sprinter.Has_Ended_Turn = true;
 
@@ -251,30 +267,21 @@ public class Movement_Execution_Engine : MonoBehaviour
 
     private static Vector2Int Get_Cardinal_Direction(IReadOnlyList<Vector2Int> Approach_Path, Vector2Int Defender_Pos)
     {
-        // Prefer the last step of the actual chosen path — that's the direction of arrival.
         if (Approach_Path != null && Approach_Path.Count >= 2)
         {
             Vector2Int Step = Approach_Path[Approach_Path.Count - 1] - Approach_Path[Approach_Path.Count - 2];
             if (Step.x != 0 && Step.y == 0) return new Vector2Int(Step.x > 0 ? 1 : -1, 0);
             if (Step.y != 0 && Step.x == 0) return new Vector2Int(0, Step.y > 0 ? 1 : -1);
         }
-
-        // Fallback: cardinal from the defender toward the sprinter's previous position.
         if (Approach_Path != null && Approach_Path.Count >= 1)
         {
             Vector2Int From = Approach_Path[Approach_Path.Count - 1];
             Vector2Int Diff = Defender_Pos - From;
-            if (Mathf.Abs(Diff.x) >= Mathf.Abs(Diff.y))
-                return new Vector2Int(Diff.x > 0 ? 1 : -1, 0);
+            if (Mathf.Abs(Diff.x) >= Mathf.Abs(Diff.y)) return new Vector2Int(Diff.x > 0 ? 1 : -1, 0);
             return new Vector2Int(0, Diff.y > 0 ? 1 : -1);
         }
-
         return Vector2Int.zero;
     }
-
-    // ============================================================
-    // DEATH ON WHEELS
-    // ============================================================
 
     private bool Try_Death_On_Wheels_Move(Model_Standard_Behavior model, int x, int y, IReadOnlyList<Vector2Int> Chosen_Path)
     {
@@ -291,8 +298,6 @@ public class Movement_Execution_Engine : MonoBehaviour
             Damage = Mathf.Max(0, dow.Shove_Damage);
         }
 
-        // Reconstruct the walk. If we have a real path, follow it step by step.
-        // Otherwise, do a naive cardinal walk toward the target, one axis at a time.
         List<Vector2Int> Walk = Build_DOW_Walk(Start, Target, Chosen_Path);
         if (Walk == null || Walk.Count < 2) return false;
 
@@ -304,16 +309,14 @@ public class Movement_Execution_Engine : MonoBehaviour
             Vector2Int Dir = Next - Current;
 
             Board_Modifiers Tile = Board.Get_Tile_Type_At(Next.x, Next.y);
-            if (Tile == Board_Modifiers.Wall || Tile == Board_Modifiers.Cover)
-                Board.Destroy_Terrain_At(Next.x, Next.y);
+            if (Tile == Board_Modifiers.Wall || Tile == Board_Modifiers.Cover) Board.Destroy_Terrain_At(Next.x, Next.y);
 
             var Victim = Board.Get_Model_At(Next.x, Next.y);
             if (Victim != null && Victim.Team != model.Team)
             {
                 bool First_Hit = !model.DOW_Damaged_This_Activation.Contains(Victim);
-                Try_Push_Victim_Damaging(Victim, Next, Dir, Push,
-                    First_Hit ? Damage : 0, model.DOW_Damaged_This_Activation);
-                if (Board.Get_Model_At(Next.x, Next.y) != null) break; // blocked by heavy unit
+                Try_Push_Victim_Damaging(Victim, Next, Dir, Push, First_Hit ? Damage : 0, model.DOW_Damaged_This_Activation);
+                if (Board.Get_Model_At(Next.x, Next.y) != null) break;
             }
 
             model.Movement_Remaining_This_Turn -= 1;
@@ -330,31 +333,15 @@ public class Movement_Execution_Engine : MonoBehaviour
 
     private static List<Vector2Int> Build_DOW_Walk(Vector2Int Start, Vector2Int Target, IReadOnlyList<Vector2Int> Chosen_Path)
     {
-        if (Chosen_Path != null && Chosen_Path.Count >= 2 &&
-            Chosen_Path[0] == Start && Chosen_Path[Chosen_Path.Count - 1] == Target)
-        {
+        if (Chosen_Path != null && Chosen_Path.Count >= 2 && Chosen_Path[0] == Start && Chosen_Path[Chosen_Path.Count - 1] == Target)
             return new List<Vector2Int>(Chosen_Path);
-        }
 
-        // No valid path supplied: walk cardinal, one axis at a time.
         List<Vector2Int> Walk = new List<Vector2Int> { Start };
         Vector2Int Current = Start;
-        while (Current.x != Target.x)
-        {
-            Current = new Vector2Int(Current.x + (Target.x > Current.x ? 1 : -1), Current.y);
-            Walk.Add(Current);
-        }
-        while (Current.y != Target.y)
-        {
-            Current = new Vector2Int(Current.x, Current.y + (Target.y > Current.y ? 1 : -1));
-            Walk.Add(Current);
-        }
+        while (Current.x != Target.x) { Current = new Vector2Int(Current.x + (Target.x > Current.x ? 1 : -1), Current.y); Walk.Add(Current); }
+        while (Current.y != Target.y) { Current = new Vector2Int(Current.x, Current.y + (Target.y > Current.y ? 1 : -1)); Walk.Add(Current); }
         return Walk;
     }
-
-    // ============================================================
-    // PUSH CHAIN
-    // ============================================================
 
     public int Try_Push_Victim_Damaging(Model_Standard_Behavior Victim, Vector2Int Victim_Pos, Vector2Int Direction, int Max_Dist, int Damage, HashSet<Model_Standard_Behavior> Already_Damaged)
     {
@@ -375,19 +362,16 @@ public class Movement_Execution_Engine : MonoBehaviour
         for (int Step = 0; Step < Max_Dist; Step++)
         {
             Vector2Int Next = Current + Direction;
-            if (Next.x < 0 || Next.x >= Battle_Board_Behavior.Tile_Count_X ||
-                Next.y < 0 || Next.y >= Battle_Board_Behavior.Tile_Count_Y) break;
+            if (Next.x < 0 || Next.x >= Battle_Board_Behavior.Tile_Count_X || Next.y < 0 || Next.y >= Battle_Board_Behavior.Tile_Count_Y) break;
 
             Board_Modifiers Tile_Type = Board.Get_Tile_Type_At(Next.x, Next.y);
-            if (Tile_Type == Board_Modifiers.Wall || Tile_Type == Board_Modifiers.Cover)
-                Board.Destroy_Terrain_At(Next.x, Next.y);
+            if (Tile_Type == Board_Modifiers.Wall || Tile_Type == Board_Modifiers.Cover) Board.Destroy_Terrain_At(Next.x, Next.y);
             if (!Board.Is_Tile_Passable(Next.x, Next.y)) break;
 
             Model_Standard_Behavior Blocker = Board.Get_Model_At(Next.x, Next.y);
             if (Blocker != null)
             {
-                int Blocker_Pushed = Try_Push_Victim_Damaging(Blocker, Next, Direction,
-                    Max_Dist - Step, Damage, Already_Damaged);
+                int Blocker_Pushed = Try_Push_Victim_Damaging(Blocker, Next, Direction, Max_Dist - Step, Damage, Already_Damaged);
                 if (Blocker_Pushed == 0 && Board.Get_Model_At(Next.x, Next.y) != null) break;
                 if (Board.Get_Model_At(Next.x, Next.y) != null) break;
             }
@@ -405,18 +389,12 @@ public class Movement_Execution_Engine : MonoBehaviour
         return Pushed;
     }
 
-    // ============================================================
-    // HAZARD DAMAGE
-    // ============================================================
-
     public void Apply_Hazard_Damage(Model_Standard_Behavior model, List<Vector2Int> Path)
     {
         if (Path == null || Path.Count == 0) return;
-
         int Hazards_Crossed = 0;
         for (int i = 1; i < Path.Count; i++)
-            if (Board.Get_Tile_Type_At(Path[i].x, Path[i].y) == Board_Modifiers.Hazard)
-                Hazards_Crossed++;
+            if (Board.Get_Tile_Type_At(Path[i].x, Path[i].y) == Board_Modifiers.Hazard) Hazards_Crossed++;
 
         if (Hazards_Crossed > 0)
         {

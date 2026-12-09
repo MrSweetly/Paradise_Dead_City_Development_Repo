@@ -30,4 +30,32 @@ public class Death_On_Wheels_Ability : Ability_Definition_SO
 
         Debug.Log($"[Death on Wheels] {Model.Stats.Model_Name} revs: {New_Movement} movement, chain shove active.");
     }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        // Check if there is an enemy within 4 tiles
+        for (int x = 0; x < Board.Get_Tile_Count_X(); x++)
+        {
+            for (int y = 0; y < Board.Get_Tile_Count_Y(); y++)
+            {
+                var m = Board.Get_Model_At(x, y);
+                if (m != null && m.Team != Model.Team)
+                {
+                    int dist = Mathf.Abs(m.Current_X - Model.Current_X) + Mathf.Abs(m.Current_Y - Model.Current_Y);
+                    if (dist <= 4)
+                    {
+                        int New_Movement = Mathf.RoundToInt(Model.Stats.Movement_Range * Movement_Multiplier);
+                        Model.Movement_Remaining_This_Turn = New_Movement;
+                        Model.DOW_Damaged_This_Activation.Clear();
+                        Model.Add_Status(Status_Type.Death_On_Wheels, 1);
+                        Model.Ability_Recharge_Remaining = Mathf.Max(Recharge_Turns, 1);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
 }

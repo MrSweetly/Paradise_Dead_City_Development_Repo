@@ -143,4 +143,22 @@ public class Soul_Siphon_Ability : Ability_Definition_SO
 
         return Result;
     }
+
+    public override bool AI_Try_Activate(Model_Standard_Behavior Model, Battle_Board_Behavior Board)
+    {
+        if (!Can_Activate(Model, Board)) return false;
+
+        var Husk_Tiles = Find_Husk_Tiles_In_Range(Model, Board);
+        var Ally_Tiles = Find_Eligible_Ally_Tiles_In_Range(Model, Board);
+        int Max = Mathf.Min(Husk_Tiles.Count, Ally_Tiles.Count);
+
+        if (Max <= 0) return false;
+
+        // Just pick the first N targets
+        var Chosen_Husks = Husk_Tiles.GetRange(0, Max);
+        var Chosen_Allies = Ally_Tiles.GetRange(0, Max);
+
+        Resolve(Model, Board, Chosen_Husks, Chosen_Allies);
+        return true;
+    }
 }
